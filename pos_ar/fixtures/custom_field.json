@@ -4045,5 +4045,23 @@
   "translatable": 0,
   "unique": 0,
   "width": null
+ },
+ {
+  "bold": 1,
+  "description": "Somme des Amount de tous les articles de la pièce, y compris les lignes masquées par les filtres et les autres pages.",
+  "docstatus": 0,
+  "doctype": "Custom Field",
+  "dt": "Stock Reconciliation",
+  "fieldname": "custom_montant_total",
+  "fieldtype": "Currency",
+  "insert_after": "items",
+  "is_virtual": 1,
+  "label": "Montant total",
+  "module": "POS AR",
+  "name": "Stock Reconciliation-custom_montant_total",
+  "no_copy": 1,
+  "options": "sum(frappe.utils.flt(row.amount) for row in (doc.get(\"items\") or []))",
+  "precision": "2",
+  "read_only": 1
  }
 ]

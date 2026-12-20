@@ -471,7 +471,7 @@
   "rate_limit_count": 5,
   "rate_limit_seconds": 86400,
   "reference_doctype": null,
-  "script": "def get_clients(customer):\n    doc = frappe.get_doc(\"Customer\", customer)\n    doc.check_permission(\"read\")\n    return [{\"id\": row.name, \"client_name\": row.client_name, \"phone\": row.phone}\n            for row in doc.get(\"custom_final_clients\", []) if not row.disabled]\n\nfrappe.response[\"message\"] = get_clients(frappe.form_dict.customer)\n",
+  "script": "def get_clients(customer):\n    doc = frappe.get_doc(\"Customer\", customer)\n    doc.check_permission(\"read\")\n    return [{\"id\": row.name, \"client_name\": row.client_name, \"phone\": row.phone}\n            for row in (doc.get(\"custom_final_clients\") or []) if not row.disabled]\n\nfrappe.response[\"message\"] = get_clients(frappe.form_dict.customer)\n",
   "script_type": "API"
  }
 ]

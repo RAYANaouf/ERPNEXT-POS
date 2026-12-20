@@ -1,0 +1,217 @@
+{
+ "actions": [],
+ "autoname": "SCF-.YYYY.-.#####",
+ "creation": "2026-12-06 20:00:52.932671",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "references_section",
+  "sales_invoice",
+  "company",
+  "dates_column",
+  "posting_date",
+  "due_date",
+  "client_section",
+  "customer",
+  "client_column",
+  "final_client",
+  "final_client_id",
+  "payment_section",
+  "status",
+  "amounts_section",
+  "currency",
+  "grand_total",
+  "balance_column",
+  "account_currency",
+  "outstanding_amount",
+  "items_section",
+  "items"
+ ],
+ "fields": [
+  {
+   "fieldname": "references_section",
+   "fieldtype": "Section Break",
+   "label": "R\u00e9f\u00e9rences de la facture"
+  },
+  {
+   "fieldname": "sales_invoice",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Sales Invoice",
+   "options": "Sales Invoice",
+   "read_only": 1,
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Soci\u00e9t\u00e9",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "dates_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "due_date",
+   "fieldtype": "Date",
+   "label": "\u00c9ch\u00e9ance",
+   "read_only": 1
+  },
+  {
+   "fieldname": "client_section",
+   "fieldtype": "Section Break",
+   "label": "Coursier et client final"
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Coursier",
+   "options": "Customer",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "client_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "final_client",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Client final",
+   "read_only": 1
+  },
+  {
+   "fieldname": "final_client_id",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Identifiant client final",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_section",
+   "fieldtype": "Section Break",
+   "label": "Situation de la facture"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Statut de la facture",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amounts_section",
+   "fieldtype": "Section Break",
+   "label": "Montants"
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Devise facture",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "grand_total",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Total facture",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "balance_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "account_currency",
+   "fieldtype": "Link",
+   "label": "Devise du solde",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "outstanding_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Reste \u00e0 payer",
+   "options": "account_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "items_section",
+   "fieldtype": "Section Break",
+   "label": "D\u00e9tail des articles"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Articles",
+   "options": "Final Client Invoice Item",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-06 20:00:52.932671",
+ "modified_by": "Administrator",
+ "module": "POS AR",
+ "name": "Final Client Invoice",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales User"
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "final_client,customer,sales_invoice",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "final_client",
+ "track_changes": 1
+}

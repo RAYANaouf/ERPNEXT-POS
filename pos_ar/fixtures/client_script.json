@@ -493,5 +493,15 @@
   "name": "POS AR - Statuts actuels de la liste",
   "script": "frappe.listview_settings[\"Final Client Invoice\"] = {\n    add_fields: [\"sales_invoice\"],\n    async refresh(listview) {\n        const rows = [...listview.data];\n        const names = [...new Set(rows.map(row => row.sales_invoice).filter(Boolean))];\n        if (!names.length) return;\n        const { message: invoices } = await frappe.call({\n            method: \"frappe.client.get_list\",\n            args: {\n                doctype: \"Sales Invoice\",\n                filters: [[\"name\", \"in\", names]],\n                fields: [\"name\", \"status\", \"outstanding_amount\", \"docstatus\"],\n                limit_page_length: names.length\n            }\n        });\n        const byName = new Map((invoices || []).map(invoice => [invoice.name, invoice]));\n        for (const row of listview.data) {\n            const invoice = byName.get(row.sales_invoice);\n            if (!invoice) continue;\n            row.status = invoice.docstatus === 2 ? \"Annulée\" : invoice.status;\n            row.outstanding_amount = invoice.outstanding_amount;\n        }\n        listview.render_list();\n    }\n};\n",
   "view": "List"
+ },
+ {
+  "docstatus": 0,
+  "doctype": "Client Script",
+  "dt": "Stock Reconciliation",
+  "enabled": 1,
+  "module": "POS AR",
+  "name": "Stock Reconciliation - Montant total",
+  "script": "// Total of every item Amount; independent of grid pagination and filters.\n(() => {\n    function update_total(frm) {\n        if (!frm.fields_dict.custom_montant_total) return;\n        const total = (frm.doc.items || []).reduce((sum, row) => sum + flt(row.amount), 0);\n        frm.doc.custom_montant_total = flt(total, precision('custom_montant_total', frm.doc));\n        frm.refresh_field('custom_montant_total');\n    }\n    const schedule_total = frappe.utils.debounce(update_total, 100);\n    frappe.ui.form.on('Stock Reconciliation', {\n        refresh: update_total,\n        validate: update_total,\n    });\n    frappe.ui.form.on('Stock Reconciliation Item', {\n        amount: schedule_total,\n        qty: schedule_total,\n        valuation_rate: schedule_total,\n        items_add: schedule_total,\n        items_remove: schedule_total,\n    });\n})();\n",
+  "view": "Form"
  }
 ]
