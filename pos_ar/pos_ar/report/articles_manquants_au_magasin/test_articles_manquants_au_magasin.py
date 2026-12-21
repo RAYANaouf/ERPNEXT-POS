@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 import frappe
 
-from optilens_app.optilens_app.report.articles_manquants_au_magasin import (
+from pos_ar.pos_ar.report.articles_manquants_au_magasin import (
 	articles_manquants_au_magasin as report,
 )
 
@@ -26,6 +26,12 @@ class TestArticlesManquantsAuMagasin(unittest.TestCase):
 			CREATE TABLE `tabBin` (item_code TEXT, warehouse TEXT, actual_qty REAL);
 			CREATE TABLE `tabItem Group` (name TEXT, lft INTEGER, rgt INTEGER);
 			INSERT INTO `tabItem Group` VALUES ('Verres', 1, 4), ('Enfant', 2, 3), ('Autre', 5, 6);
+			CREATE TABLE `tabSales Invoice` (name TEXT PRIMARY KEY, docstatus INTEGER, is_return INTEGER);
+			CREATE TABLE `tabSales Invoice Item` (parent TEXT, item_code TEXT, warehouse TEXT, qty REAL);
+			CREATE TABLE `tabPOS Invoice` (
+				name TEXT PRIMARY KEY, docstatus INTEGER, is_return INTEGER, consolidated_invoice TEXT
+			);
+			CREATE TABLE `tabPOS Invoice Item` (parent TEXT, item_code TEXT, warehouse TEXT, qty REAL);
 		""")
 		self.docs = {
 			("Warehouse", name): SimpleNamespace(
@@ -65,13 +71,26 @@ class TestArticlesManquantsAuMagasin(unittest.TestCase):
 	def run_report(self, **filters):
 		return report.execute({"store_warehouse": "Magasin", "source_warehouse": "Source", **filters})
 
+	def add_sale(self, code, warehouse="Magasin", docstatus=1, is_return=0, qty=1, pos=False,
+		consolidated_invoice=None):
+		doctype = "POS Invoice" if pos else "Sales Invoice"
+		name = f"SALE-{self.db.execute(f'SELECT COUNT(*) FROM `tab{doctype}`').fetchone()[0]}"
+		if pos:
+			self.db.execute(
+				"INSERT INTO `tabPOS Invoice` VALUES (?, ?, ?, ?)",
+				(name, docstatus, is_return, consolidated_invoice),
+			)
+		else:
+			self.db.execute("INSERT INTO `tabSales Invoice` VALUES (?, ?, ?)", (name, docstatus, is_return))
+		self.db.execute(f"INSERT INTO `tab{doctype} Item` VALUES (?, ?, ?, ?)", (name, code, warehouse, qty))
+
 	def test_zero_stock_and_never_stocked_are_both_included(self):
 		self.add_item("JAMAIS-EU", source_qty=12)
 		self.add_item("ZERO", store_qty=0, source_qty=8)
 		_, rows = self.run_report()
 		self.assertEqual(rows, [
-			{"item_code": "JAMAIS-EU", "store_qty": 0, "source_qty": 12},
-			{"item_code": "ZERO", "store_qty": 0, "source_qty": 8},
+			{"item_code": "JAMAIS-EU", "store_qty": 0, "source_qty": 12, "sales_status": "Jamais vendu"},
+			{"item_code": "ZERO", "store_qty": 0, "source_qty": 8, "sales_status": "Jamais vendu"},
 		])
 
 	def test_nonpositive_store_stock_and_positive_source_stock(self):
@@ -82,16 +101,18 @@ class TestArticlesManquantsAuMagasin(unittest.TestCase):
 		):
 			self.add_item(code, store_qty=store_qty, source_qty=source_qty)
 		self.assertEqual(self.run_report()[1], [
-			{"item_code": "NEGATIF", "store_qty": -1, "source_qty": 5},
-			{"item_code": "OK", "store_qty": 0, "source_qty": 0.001},
-			{"item_code": "PETIT-NEGATIF", "store_qty": -0.001, "source_qty": 5},
+			{"item_code": "NEGATIF", "store_qty": -1, "source_qty": 5, "sales_status": "Jamais vendu"},
+			{"item_code": "OK", "store_qty": 0, "source_qty": 0.001, "sales_status": "Jamais vendu"},
+			{"item_code": "PETIT-NEGATIF", "store_qty": -0.001, "source_qty": 5, "sales_status": "Jamais vendu"},
 		])
 
 	def test_other_warehouses_are_excluded(self):
 		self.add_item("AILLEURS", source="Non sélectionné", source_qty=100)
 		self.add_item("CHOISI", source_qty=3)
 		self.db.execute("INSERT INTO `tabBin` VALUES ('CHOISI', 'Non sélectionné', 100)")
-		self.assertEqual(self.run_report()[1], [{"item_code": "CHOISI", "store_qty": 0, "source_qty": 3}])
+		self.assertEqual(self.run_report()[1], [
+			{"item_code": "CHOISI", "store_qty": 0, "source_qty": 3, "sales_status": "Jamais vendu"}
+		])
 
 	def test_disabled_services_and_templates_are_excluded(self):
 		self.add_item("DESACTIVE", disabled=1)
@@ -113,9 +134,11 @@ class TestArticlesManquantsAuMagasin(unittest.TestCase):
 			self.add_item(f"ARTICLE-{index:03d}")
 		self.assertEqual(len(self.run_report()[1]), 125)
 
-	def test_only_code_and_quantities_are_exposed(self):
+	def test_only_code_quantities_and_sales_status_are_exposed(self):
 		columns, _ = self.run_report()
-		self.assertEqual([col["fieldname"] for col in columns], ["item_code", "store_qty", "source_qty"])
+		self.assertEqual(
+			[col["fieldname"] for col in columns], ["item_code", "store_qty", "source_qty", "sales_status"]
+		)
 		self.assertEqual(columns[0]["fieldtype"], "Data")
 
 	def test_invalid_warehouse_choices_are_rejected(self):
@@ -134,8 +157,49 @@ class TestArticlesManquantsAuMagasin(unittest.TestCase):
 		self.docs[("Warehouse", "Source")].company = "Autre société"
 		self.add_item("AUTRE-SOCIETE", source_qty=4)
 		self.assertEqual(
-			self.run_report()[1], [{"item_code": "AUTRE-SOCIETE", "store_qty": 0, "source_qty": 4}]
+			self.run_report()[1], [
+				{"item_code": "AUTRE-SOCIETE", "store_qty": 0, "source_qty": 4, "sales_status": "Jamais vendu"}
+			]
 		)
+
+	def test_sales_status_is_based_on_submitted_sales_in_the_selected_store(self):
+		self.add_item("DEJA-VENDU", store_qty=-2)
+		self.add_item("JAMAIS-VENDU")
+		self.add_item("AUTRE-MAGASIN")
+		self.add_sale("DEJA-VENDU")
+		self.add_sale("AUTRE-MAGASIN", warehouse="Source")
+		rows = {row["item_code"]: row for row in self.run_report()[1]}
+		self.assertEqual(rows["DEJA-VENDU"]["sales_status"], "Déjà vendu")
+		self.assertEqual(rows["DEJA-VENDU"]["store_qty"], -2)
+		self.assertEqual(rows["JAMAIS-VENDU"]["sales_status"], "Jamais vendu")
+		self.assertEqual(rows["AUTRE-MAGASIN"]["sales_status"], "Jamais vendu")
+
+	def test_pos_sales_count_before_and_after_consolidation_without_duplicate_rows(self):
+		for code in ("POS-OUVERT", "POS-CONSOLIDE", "DEUX-SOURCES"):
+			self.add_item(code)
+			self.add_sale(code, pos=True, consolidated_invoice=None if code == "POS-OUVERT" else "MERGE")
+		self.add_sale("DEUX-SOURCES")
+		rows = self.run_report()[1]
+		self.assertEqual(len(rows), 3)
+		self.assertTrue(all(row["sales_status"] == "Déjà vendu" for row in rows))
+
+	def test_drafts_cancellations_returns_and_nonpositive_sale_lines_do_not_count(self):
+		for pos in (False, True):
+			for label, fields in (
+				("BROUILLON", {"docstatus": 0}), ("ANNULE", {"docstatus": 2}),
+				("RETOUR", {"is_return": 1}), ("QTY-ZERO", {"qty": 0}),
+				("QTY-NEGATIVE", {"qty": -1}), ("AUTRE", {"warehouse": "Source"}),
+			):
+				code = f"{pos}-{label}"
+				self.add_item(code)
+				self.add_sale(code, pos=pos, **fields)
+		self.assertTrue(all(row["sales_status"] == "Jamais vendu" for row in self.run_report()[1]))
+
+	def test_a_return_does_not_erase_the_fact_that_the_item_was_previously_sold(self):
+		self.add_item("VENDU-PUIS-RETOURNE")
+		self.add_sale("VENDU-PUIS-RETOURNE")
+		self.add_sale("VENDU-PUIS-RETOURNE", is_return=1, qty=-1)
+		self.assertEqual(self.run_report()[1][0]["sales_status"], "Déjà vendu")
 
 	def test_warehouse_and_item_permissions_are_respected(self):
 		self.docs[("Warehouse", "Source")].check_permission.side_effect = frappe.PermissionError

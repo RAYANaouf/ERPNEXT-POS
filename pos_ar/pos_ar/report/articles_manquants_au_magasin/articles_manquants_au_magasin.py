@@ -42,6 +42,12 @@ def get_columns():
 			"fieldtype": "Float",
 			"width": 200,
 		},
+		{
+			"fieldname": "sales_status",
+			"label": _("Statut de vente"),
+			"fieldtype": "Data",
+			"width": 180,
+		},
 	]
 
 
@@ -50,6 +56,8 @@ def get_data(filters):
 	params = {
 		"store_warehouse": filters.store_warehouse,
 		"source_warehouse": filters.source_warehouse,
+		"sold_status": _("Déjà vendu"),
+		"never_sold_status": _("Jamais vendu"),
 	}
 
 	if filters.item_group:
@@ -73,7 +81,24 @@ def get_data(filters):
 		SELECT
 			`tabItem`.item_code,
 			COALESCE(store.actual_qty, 0) AS store_qty,
-			source.actual_qty AS source_qty
+			source.actual_qty AS source_qty,
+			CASE WHEN EXISTS (
+				SELECT 1
+				FROM `tabSales Invoice Item` sold
+				INNER JOIN `tabSales Invoice` invoice ON invoice.name = sold.parent
+				WHERE sold.item_code = `tabItem`.name
+					AND sold.warehouse = %(store_warehouse)s
+					AND sold.qty > 0
+					AND invoice.docstatus = 1 AND invoice.is_return = 0
+			) OR EXISTS (
+				SELECT 1
+				FROM `tabPOS Invoice Item` sold
+				INNER JOIN `tabPOS Invoice` invoice ON invoice.name = sold.parent
+				WHERE sold.item_code = `tabItem`.name
+					AND sold.warehouse = %(store_warehouse)s
+					AND sold.qty > 0
+					AND invoice.docstatus = 1 AND invoice.is_return = 0
+			) THEN %(sold_status)s ELSE %(never_sold_status)s END AS sales_status
 		FROM `tabBin` source
 		INNER JOIN `tabItem` ON `tabItem`.name = source.item_code
 		LEFT JOIN `tabBin` store
