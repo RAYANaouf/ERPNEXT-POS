@@ -46,6 +46,7 @@ frappe.query_reports["Analyse des factures clients"] = {
 			label: __("Regrouper par"),
 			fieldtype: "Select",
 			options: [
+				{ value: "Minutely", label: __("Minute") },
 				{ value: "Hourly", label: __("Heure") },
 				{ value: "Daily", label: __("Jour") },
 				{ value: "Weekly", label: __("Weekly") },
@@ -53,7 +54,7 @@ frappe.query_reports["Analyse des factures clients"] = {
 				{ value: "Quarterly", label: __("Quarterly") },
 				{ value: "Yearly", label: __("Yearly") },
 			],
-			default: "Hourly",
+			default: "Minutely",
 			reqd: 1,
 		},
 		{

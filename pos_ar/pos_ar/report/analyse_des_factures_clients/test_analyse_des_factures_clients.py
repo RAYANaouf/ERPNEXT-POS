@@ -93,6 +93,7 @@ class TestDatetimeSalesAnalytics(unittest.TestCase):
 	def run_report(self, **filters):
 		return report.execute({
 			"company": "Société", "doc_type": "Sales Invoice",
+			"range": "Hourly",
 			"from_datetime": "2026-12-20 08:30", "to_datetime": "2026-12-20 17:45",
 			**filters,
 		})
@@ -105,6 +106,44 @@ class TestDatetimeSalesAnalytics(unittest.TestCase):
 		self.assertEqual(sum(chart["data"]["datasets"][0]["values"]), 30)
 		self.assertIn("minute de fin", message)
 		self.assertEqual(len(columns), 13)  # customer, name, ten hours, total
+
+	def test_minute_columns_and_chart_separate_sales_within_the_same_hour(self):
+		self.add_sale("08:30:00", base_net_total=7)
+		self.add_sale("08:30:59.999999", base_net_total=3)
+		self.add_sale("08:31:00", base_net_total=20)
+		self.add_sale("08:33:59.999999", base_net_total=30)
+		self.add_sale("08:34:00", base_net_total=100)
+		columns, rows, _, chart, *_ = self.run_report(range="Minutely", to_datetime="2026-12-20 08:33")
+		self.assertEqual([column["label"] for column in columns[2:-1]], ["08:30", "08:31", "08:32", "08:33"])
+		self.assertEqual([rows[0][column["fieldname"]] for column in columns[2:-1]], [10, 20, 0, 30])
+		self.assertEqual(chart["data"]["labels"], ["08:30", "08:31", "08:32", "08:33"])
+		self.assertEqual(chart["data"]["datasets"][0]["values"], [10, 20, 0, 30])
+		self.assertEqual(rows[0]["total"], 60)
+
+	def test_minute_mode_supports_a_whole_day_and_preserves_distinct_dates(self):
+		self.add_sale("00:00:59.999999", base_net_total=2)
+		self.add_sale("23:59:59.999999", base_net_total=5)
+		columns, rows, _, chart, *_ = self.run_report(
+			range="Minutely", from_datetime="2026-12-20 00:00", to_datetime="2026-12-20 23:59",
+		)
+		self.assertEqual(len(chart["data"]["labels"]), 1440)
+		self.assertEqual(chart["data"]["labels"][0], "00:00")
+		self.assertEqual(chart["data"]["labels"][-1], "23:59")
+		self.assertEqual(rows[0]["total"], 7)
+		self.add_sale("00:00:00", date="2026-12-21", base_net_total=11)
+		columns, rows, _, chart, *_ = self.run_report(
+			range="Minutely", from_datetime="2026-12-20 23:59", to_datetime="2026-12-21 00:00",
+		)
+		self.assertEqual(chart["data"]["labels"], ["20/12/2026 23:59", "21/12/2026 00:00"])
+		self.assertEqual(chart["data"]["datasets"][0]["values"], [5, 11])
+		self.assertEqual(len({column["fieldname"] for column in columns}), len(columns))
+
+	def test_default_uses_minutes_and_long_minute_windows_have_a_clear_limit(self):
+		self.add_sale("08:31:00")
+		result = self.run_report(range=None, to_datetime="2026-12-20 08:32")
+		self.assertEqual(result[3]["data"]["labels"], ["08:30", "08:31", "08:32"])
+		with self.assertRaisesRegex(frappe.ValidationError, "24 heures"):
+			self.run_report(range="Minutely", from_datetime="2026-12-20 00:00", to_datetime="2026-12-21 00:00")
 
 	def test_one_minute_and_cross_midnight_windows(self):
 		for time in ("08:30:00", "08:30:59.999999", "08:31:00"):
@@ -125,7 +164,7 @@ class TestDatetimeSalesAnalytics(unittest.TestCase):
 		self.add_sale("10:00:00", docstatus=0)
 		self.add_sale("10:00:00", docstatus=2)
 		self.add_sale("10:00:00", is_opening="Yes")
-		for period in ("Hourly", "Daily", "Weekly", "Monthly", "Quarterly"):
+		for period in ("Minutely", "Hourly", "Daily", "Weekly", "Monthly", "Quarterly"):
 			with self.subTest(period=period):
 				self.assertEqual(self.run_report(range=period)[1][0]["total"], 7)
 

@@ -10,7 +10,7 @@ from erpnext.selling.report.sales_analytics.sales_analytics import Analytics
 
 DOC_TYPE = "Sales Invoice"
 TREE_TYPES = ("Customer", "Customer Group", "Item", "Item Group", "Territory", "Project")
-RANGES = ("Hourly", "Daily", "Weekly", "Monthly", "Quarterly", "Yearly")
+RANGES = ("Minutely", "Hourly", "Daily", "Weekly", "Monthly", "Quarterly", "Yearly")
 
 
 def execute(filters=None):
@@ -24,7 +24,7 @@ class DatetimeSalesAnalytics(Analytics):
 		filters.doc_type = DOC_TYPE
 		for key, default, choices in (
 			("tree_type", "Customer", TREE_TYPES),
-			("range", "Hourly", RANGES),
+			("range", "Minutely", RANGES),
 			("value_quantity", "Value", ("Value", "Quantity")),
 			("curves", "all", ("all", "non-zeros", "total")),
 		):
@@ -72,6 +72,13 @@ class DatetimeSalesAnalytics(Analytics):
 			self.get_rows_by_group()
 		else:
 			self.get_rows()
+
+	def get_columns(self):
+		super().get_columns()
+		if self.filters.range in ("Minutely", "Hourly") and self.filters.from_date != self.filters.to_date:
+			for column in self.columns:
+				if column["fieldtype"] == "Float" and column["fieldname"] != "total":
+					column["width"] = 170
 
 	def get_entries(self):
 		doc_type = DOC_TYPE
@@ -128,25 +135,35 @@ class DatetimeSalesAnalytics(Analytics):
 		)
 
 	def get_period_date_ranges(self):
-		if self.filters.range not in ("Hourly", "Daily"):
+		if self.filters.range not in ("Minutely", "Hourly", "Daily"):
 			return super().get_period_date_ranges()
 
-		if self.filters.range == "Hourly":
+		if self.filters.range == "Minutely":
+			current = self.start
+			step = timedelta(minutes=1)
+		elif self.filters.range == "Hourly":
 			current = self.start.replace(minute=0)
 			step = timedelta(hours=1)
 		else:
 			current = self.start.replace(hour=0, minute=0)
 			step = timedelta(days=1)
+		max_columns = 1440 if self.filters.range == "Minutely" else 240
 		self.periodic_daterange = []
 		while current < self.end_exclusive:
-			if len(self.periodic_daterange) >= 240:
+			if len(self.periodic_daterange) >= max_columns:
+				if self.filters.range == "Minutely":
+					frappe.throw(_("Pour afficher chaque minute, choisissez une période de 24 heures maximum, ou regroupez par heure."))
 				frappe.throw(_("La période dépasse 240 colonnes. Réduisez-la ou choisissez un regroupement plus large."))
 			self.periodic_daterange.append(current)
 			current += step
 
 	def get_period(self, posting_date):
-		if self.filters.range == "Hourly":
-			return posting_date.strftime("%d/%m/%Y %H:00")
+		if self.filters.range in ("Minutely", "Hourly"):
+			# Keep the minute visible instead of repeating a date that truncates chart labels.
+			time_format = "%H:%M" if self.filters.range == "Minutely" else "%H:00"
+			if self.filters.from_date != self.filters.to_date:
+				time_format = "%d/%m/%Y " + time_format
+			return posting_date.strftime(time_format)
 		if self.filters.range == "Daily":
 			return posting_date.strftime("%d/%m/%Y")
 		return super().get_period(posting_date)
